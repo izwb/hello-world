@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>可视化图灵机 · Turing Machine Visualizer</title>
+<style>
+  :root {
+    --bg: #0e1117;
+    --panel: #161b22;
+    --panel-2: #1c2330;
+    --border: #2b3340;
+    --text: #e6edf3;
+    --muted: #8b97a7;
+    --accent: #58a6ff;
+    --accent-2: #f0b429;
+    --halt: #ff6b6b;
+    --tape: #20283a;
+    --head: #f0b429;
+    --written: #2ea043;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(1200px 600px at 50% -10%, #182030 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 18px 80px; }
+  header h1 { font-size: 1.9rem; margin: 0 0 6px; letter-spacing: .5px; }
+  header .sub { color: var(--muted); margin: 0 0 22px; font-size: .98rem; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .panel h2 { font-size: 1.05rem; margin: 0 0 12px; color: var(--accent); }
+
+  /* ---- controls ---- */
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  select, input[type=text] {
+    background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: .95rem; font-family: inherit;
+  }
+  input[type=text] { font-family: "SF Mono", "Consolas", monospace; letter-spacing: 2px; min-width: 200px; }
+  button {
+    background: var(--accent); color: #06121f; border: none;
+    border-radius: 8px; padding: 9px 16px; font-size: .95rem; font-weight: 600;
+    cursor: pointer; transition: transform .06s ease, opacity .15s;
+  }
+  button:hover { opacity: .9; }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  label.small { color: var(--muted); font-size: .85rem; }
+
+  /* ---- status ---- */
+  .status { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 4px; }
+  .stat { display: flex; flex-direction: column; }
+  .stat .k { color: var(--muted); font-size: .75rem; text-transform: uppercase; letter-spacing: 1px; }
+  .stat .v { font-size: 1.3rem; font-weight: 700; font-family: "SF Mono","Consolas",monospace; }
+  .state-badge {
+    display: inline-block; padding: 2px 12px; border-radius: 20px;
+    background: var(--accent); color: #06121f; font-weight: 700;
+  }
+  .state-badge.halt { background: var(--halt); color: #2a0707; }
+
+  /* ---- tape ---- */
+  .tape-wrap { overflow: hidden; padding: 10px 0 4px; }
+  .pointer-row { display: flex; justify-content: center; height: 22px; }
+  .pointer { color: var(--head); font-size: 1.4rem; line-height: 1; animation: bob 1s ease-in-out infinite; }
+  @keyframes bob { 0%,100%{ transform: translateY(0);} 50%{ transform: translateY(4px);} }
+  .tape { display: flex; justify-content: center; gap: 6px; }
+  .cell {
+    width: 46px; height: 56px; flex: 0 0 auto;
+    background: var(--tape); border: 1px solid var(--border); border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-family: "SF Mono","Consolas",monospace; font-size: 1.5rem; font-weight: 700;
+    transition: background .25s, border-color .25s, transform .15s;
+  }
+  .cell .idx { font-size: .6rem; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .cell.blank { color: #46506180; }
+  .cell.head {
+    border-color: var(--head); background: #2c2a18;
+    box-shadow: 0 0 0 2px var(--head) inset; transform: translateY(-3px);
+  }
+  .cell.flash { background: var(--written); color: #fff; }
+
+  /* ---- transition table ---- */
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: center; padding: 7px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; font-size: .78rem; text-transform: uppercase; letter-spacing: .5px; }
+  td.mono, th.mono { font-family: "SF Mono","Consolas",monospace; }
+  tr.active td { background: #1d2c1d; }
+  tr.active td:first-child { border-left: 3px solid var(--written); }
+  .pill { padding: 1px 9px; border-radius: 12px; background: var(--panel-2); font-family: "SF Mono","Consolas",monospace; }
+
+  /* ---- log ---- */
+  #log {
+    background: #0a0d12; border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 12px; height: 150px; overflow-y: auto;
+    font-family: "SF Mono","Consolas",monospace; font-size: .82rem; color: var(--muted);
+  }
+  #log .line { padding: 1px 0; }
+  #log .line b { color: var(--accent-2); }
+
+  .desc { color: var(--muted); font-size: .9rem; margin: 8px 0 0; }
+
+  /* ---- explainer ---- */
+  .explain p { margin: 10px 0; }
+  .explain h3 { color: var(--accent-2); margin: 20px 0 6px; font-size: 1rem; }
+  .explain .tag { color: var(--accent); font-weight: 700; }
+  .cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+  .cmp .box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .cmp .box h4 { margin: 0 0 8px; color: var(--accent); font-size: .95rem; }
+  .cmp .box ul { margin: 0; padding-left: 18px; font-size: .88rem; color: var(--muted); }
+  @media (max-width: 720px) { .cmp { grid-template-columns: 1fr; } .cell { width: 38px; height: 48px; font-size: 1.2rem; } }
+  .grid2 { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+  @media (max-width: 820px) { .grid2 { grid-template-columns: 1fr; } }
+  code.k { background: var(--panel-2); padding: 1px 6px; border-radius: 5px; font-family: "SF Mono","Consolas",monospace; color: var(--accent-2); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🎞️ 可视化图灵机</h1>
+    <p class="sub">一条无限长的纸带 + 一个读写头 + 一张规则表 = 一切可计算之物。看它一步步动起来。</p>
+  </header>
+
+  <!-- ===== controls ===== -->
+  <div class="panel">
+    <div class="row">
+      <label class="small">选择机器：</label>
+      <select id="machineSel"></select>
+      <label class="small">初始纸带：</label>
+      <input type="text" id="tapeInput" />
+      <button class="ghost" id="loadBtn">载入 / 重置</button>
+    </div>
+    <p class="desc" id="machineDesc"></p>
+    <div class="row" style="margin-top:14px;">
+      <button id="stepBtn">▶ 单步</button>
+      <button id="runBtn">⏩ 自动运行</button>
+      <button class="ghost" id="resetBtn">⟲ 复位</button>
+      <label class="small">速度</label>
+      <input type="range" id="speed" min="40" max="900" value="320" />
+      <label class="small" id="speedLabel"></label>
+    </div>
+  </div>
+
+  <!-- ===== tape ===== -->
+  <div class="panel">
+    <div class="status" style="margin-bottom:10px;">
+      <div class="stat"><span class="k">当前状态</span><span class="v"><span id="stateBadge" class="state-badge">—</span></span></div>
+      <div class="stat"><span class="k">已执行步数</span><span class="v" id="stepCount">0</span></div>
+      <div class="stat"><span class="k">读写头位置</span><span class="v" id="headPos">0</span></div>
+      <div class="stat"><span class="k">纸带上的标记数</span><span class="v" id="marks">0</span></div>
+    </div>
+    <div class="tape-wrap">
+      <div class="pointer-row"><span class="pointer">▼</span></div>
+      <div class="tape" id="tape"></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <!-- ===== rules ===== -->
+    <div class="panel">
+      <h2>📜 规则表（转移函数 δ）</h2>
+      <p class="desc" style="margin-bottom:10px;">读到什么 + 现在什么状态 → 写什么、往哪移、变成什么状态。绿色高亮 = 刚刚用到的规则。</p>
+      <table id="rulesTable">
+        <thead><tr>
+          <th class="mono">状态</th><th class="mono">读到</th><th>→</th>
+          <th class="mono">写入</th><th class="mono">移动</th><th class="mono">下一状态</th>
+        </tr></thead>
+        <tbody id="rulesBody"></tbody>
+      </table>
+    </div>
+
+    <!-- ===== log ===== -->
+    <div class="panel">
+      <h2>🧾 运行日志</h2>
+      <div id="log"></div>
+    </div>
+  </div>
+
+  <!-- ===== explainer ===== -->
+  <div class="panel explain">
+    <h2>🤔 图灵机、图灵测试，和今天的大语言模型（LLM）有什么关系？</h2>
+
+    <p>这三个东西，其实都来自<b>同一个人、同一个问题</b>——艾伦·图灵在追问：<span class="tag">「机器到底能做什么？」</span></p>
+
+    <h3>① 图灵机（1936）：机器能<u>计算</u>什么？</h3>
+    <p>图灵想象出上面这台"机器"：一条无限纸带、一个读写头、几条死板的规则。看起来蠢，但他证明了——<b>凡是能用算法解决的问题，这台破机器都能解决</b>。今天你手里的手机、跑 LLM 的超级计算机，本质上都只是"跑得飞快、内存超大的图灵机"。</p>
+
+    <h3>② 图灵测试（1950）：机器能不能<u>像人</u>一样聊天？</h3>
+    <p>14 年后图灵又问了个更大胆的问题：如果隔着屏幕打字，你分不清对面是人还是机器，那能不能说这机器"会思考"？这就是著名的"模仿游戏"。注意：它测的是<b>"像不像"，不是"真懂不懂"</b>。</p>
+
+    <h3>③ LLM（如 Claude）：两条线在今天汇合了</h3>
+    <p>大语言模型干的事，说穿了就是疯狂地<b>预测下一个词</b>。可它恰好站在图灵两个问题的交叉点上：</p>
+    <p>· 它<b>跑在图灵机上</b>——每一次"思考"归根到底都是一堆读、写、状态转移的运算（图灵完备）。有趣的是，理论上已经证明：配上循环或工具，语言模型自己也能<b>反过来"扮演"一台图灵机</b>。<br>
+    · 它是第一批让<b>图灵测试</b>不再像科幻的系统——很多人在短对话里确实分不清它和真人。但"骗过人" ≠ "真的理解"，这正是图灵当年留下的开放问题。</p>
+
+    <h3>一句话类比 👇</h3>
+    <div class="cmp">
+      <div class="box">
+        <h4>图灵机 = 明规则</h4>
+        <ul>
+          <li>规则是<b>人手写</b>的几条，全在上面那张表里</li>
+          <li>确定性：同样输入永远同样输出</li>
+          <li>每一步都能解释"为什么这么走"</li>
+          <li>透明、可证明，但要人来设计</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>LLM = 暗规则</h4>
+        <ul>
+          <li>规则是从海量数据里<b>自己学</b>出的几千亿个参数</li>
+          <li>概率性：同样输入也可能不同回答</li>
+          <li>很难一眼看懂"为什么这么答"</li>
+          <li>强大、会自学，但像个黑箱</li>
+        </ul>
+      </div>
+    </div>
+    <p style="margin-top:14px;">但你发现没有——两者骨架一模一样：<b>输入 → 按某套规则一步步处理 → 输出</b>。图灵机是这套思想最朴素的样子；LLM 是它被放大了一亿倍、又学会了自我调参的样子。你上面亲手运行的，正是这一切的"始祖"。✨</p>
+  </div>
+
+  <p style="text-align:center;color:var(--muted);font-size:.82rem;">用纯 HTML/CSS/JS 写成 · 打开即用 · 试着把上面"二进制加一"的纸带改成 <code class="k">111</code> 再运行看看 🙂</p>
+</div>
+
+<script>
+/* =========================================================================
+ *  图灵机内核（Turing Machine core）
+ *  一台机器由 5 元组规则定义： (状态, 读到符号) -> (写入符号, 移动方向, 下一状态)
+ *  纸带用 Map<位置, 符号> 稀疏存储，空白格按 machine.blank 填充，理论上无限长。
+ * ========================================================================= */
+
+const HALT = "HALT";
+
+const MACHINES = {
+  /* ---- 1. 二进制加一 ---- */
+  increment: {
+    name: "二进制加一 (+1)",
+    blank: "_",
+    start: "找右端",
+    initialTape: "1 0 1 1",
+    desc: "把一个二进制数加 1。读写头先跑到数字最右端，再从右往左处理进位——和我们竖式加法一模一样。试试把纸带改成 111，看它怎么进位成 1000。",
+    rules: {
+      "找右端,0": { write: "0", move: "R", next: "找右端" },
+      "找右端,1": { write: "1", move: "R", next: "找右端" },
+      "找右端,_": { write: "_", move: "L", next: "进位" },
+      "进位,1":   { write: "0", move: "L", next: "进位" },   // 1+1=0，进位继续往左
+      "进位,0":   { write: "1", move: "S", next: HALT  },    // 0+1=1，完成
+      "进位,_":   { write: "1", move: "S", next: HALT  }     // 全是 1，最高位再进一位
+    }
+  },
+
+  /* ---- 2. 一元加法 ---- */
+  unaryAdd: {
+    name: "一元加法 (3+2=5)",
+    blank: "_",
+    start: "找加号",
+    initialTape: "1 1 1 + 1 1",
+    desc: "用「画正字」的方式做加法：111 表示 3，11 表示 2。做法妙到家——把中间的 + 直接改成 1（两堆并成一堆），再把最右边多出来的一个 1 擦掉，剩下的就是答案。",
+    rules: {
+      "找加号,1": { write: "1", move: "R", next: "找加号" },
+      "找加号,+": { write: "1", move: "R", next: "找右端" },
+      "找右端,1": { write: "1", move: "R", next: "找右端" },
+      "找右端,_": { write: "_", move: "L", next: "擦末位" },
+      "擦末位,1": { write: "_", move: "S", next: HALT }
+    }
+  },
+
+  /* ---- 3. 3 状态忙碌海狸 ---- */
+  bb3: {
+    name: "忙碌海狸 BB(3)",
+    blank: "0",
+    start: "A",
+    initialTape: "0",
+    desc: "只有 3 条状态、6 条规则，从一条全空的纸带出发。看起来什么都做不了，可它会一路涂涂改改，在第 14 步精确停机，留下 6 个 1。这就是『最简规则 → 惊人行为』的经典演示。",
+    rules: {
+      "A,0": { write: "1", move: "R", next: "B" },
+      "A,1": { write: "1", move: "L", next: HALT },
+      "B,0": { write: "0", move: "R", next: "C" },
+      "B,1": { write: "1", move: "R", next: "B" },
+      "C,0": { write: "1", move: "L", next: "C" },
+      "C,1": { write: "1", move: "L", next: "A" }
+    }
+  },
+
+  /* ---- 4. 4 状态忙碌海狸 ---- */
+  bb4: {
+    name: "忙碌海狸 BB(4) · 107 步惊魂",
+    blank: "0",
+    start: "A",
+    initialTape: "0",
+    desc: "再加一条状态，行为就彻底失控：同样从空白纸带出发，它要折腾整整 107 步、留下 13 个 1 才肯停机。状态数只多了 1，运行时间却暴涨——这隐约触到了『停机问题』为什么无解的边缘。建议把速度调快观看。",
+    rules: {
+      "A,0": { write: "1", move: "R", next: "B" },
+      "A,1": { write: "1", move: "L", next: "B" },
+      "B,0": { write: "1", move: "L", next: "A" },
+      "B,1": { write: "0", move: "L", next: "C" },
+      "C,0": { write: "1", move: "R", next: HALT },
+      "C,1": { write: "1", move: "L", next: "D" },
+      "D,0": { write: "1", move: "R", next: "D" },
+      "D,1": { write: "0", move: "R", next: "A" }
+    }
+  }
+};
+
+/* ---------------------------- 运行时状态 ---------------------------- */
+const RADIUS = 9;            // 纸带可视窗口：以读写头为中心，左右各 9 格
+let machine, tape, head, state, steps, halted, lastKey, timer = null;
+
+/* ---------------------------- DOM 引用 ---------------------------- */
+const $ = id => document.getElementById(id);
+const tapeEl = $("tape"), rulesBody = $("rulesBody"), logEl = $("log");
+
+/* ---------------------------- 纸带读写 ---------------------------- */
+const readCell  = pos => tape.has(pos) ? tape.get(pos) : machine.blank;
+const writeCell = (pos, sym) => tape.set(pos, sym);
+
+/* ---------------------------- 初始化机器 ---------------------------- */
+function loadMachine(key, customTape) {
+  stopAuto();
+  machine = MACHINES[key];
+  tape = new Map();
+  const raw = (customTape !== undefined ? customTape : machine.initialTape);
+  const cells = raw.split("").filter(c => c !== " ");
+  cells.forEach((c, i) => writeCell(i, c));
+  head = 0;
+  state = machine.start;
+  steps = 0;
+  halted = false;
+  lastKey = null;
+  logEl.innerHTML = "";
+  log(`载入「${machine.name}」，纸带就绪，进入起始状态 <b>${state}</b>。`);
+  $("machineDesc").textContent = machine.desc;
+  $("tapeInput").value = machine.initialTape;
+  buildRulesTable();
+  render();
+}
+
+/* ---------------------------- 单步执行 ---------------------------- */
+function step() {
+  if (halted) { log("机器已停机，无规则可用。"); return; }
+  const sym = readCell(head);
+  const key = state + "," + sym;
+  const rule = machine.rules[key];
+
+  if (!rule) {                       // 没有匹配规则 = 停机
+    halted = true; lastKey = null;
+    log(`状态 <b>${state}</b> 读到 <b>${disp(sym)}</b>：没有对应规则 → 停机。`);
+    render(); return;
+  }
+
+  writeCell(head, rule.write);
+  const from = state;
+  state = rule.next;
+  let movedTo = head;
+  if (rule.move === "R") movedTo = head + 1;
+  else if (rule.move === "L") movedTo = head - 1;
+
+  steps++;
+  lastKey = key;
+  const moveTxt = rule.move === "R" ? "右移" : rule.move === "L" ? "左移" : "原地";
+  log(`#${steps}　[${from}] 读到 <b>${disp(sym)}</b> → 写 <b>${disp(rule.write)}</b>，${moveTxt}，转到 <b>${rule.next}</b>`);
+
+  head = movedTo;
+  if (state === HALT) { halted = true; log(`✅ 到达停机状态 HALT，共 ${steps} 步。`); }
+  render(true);
+}
+
+/* ---------------------------- 自动运行 ---------------------------- */
+function runAuto() {
+  if (halted) return;
+  const delay = 940 - parseInt($("speed").value);
+  timer = setTimeout(() => { step(); if (!halted) runAuto(); else stopAuto(); }, delay);
+  $("runBtn").textContent = "⏸ 暂停";
+}
+function stopAuto() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+  $("runBtn").textContent = "⏩ 自动运行";
+}
+function toggleAuto() { if (timer) stopAuto(); else runAuto(); }
+
+/* ---------------------------- 渲染 ---------------------------- */
+function disp(sym) { return sym === machine.blank ? (sym === "_" ? "␣" : sym) : sym; }
+
+function render(flashHead) {
+  // 纸带
+  tapeEl.innerHTML = "";
+  for (let p = head - RADIUS; p <= head + RADIUS; p++) {
+    const sym = readCell(p);
+    const cell = document.createElement("div");
+    cell.className = "cell" + (sym === machine.blank ? " blank" : "") + (p === head ? " head" : "");
+    if (flashHead && p === head) cell.classList.add("flash");
+    cell.innerHTML = `<span>${disp(sym)}</span><span class="idx">${p}</span>`;
+    tapeEl.appendChild(cell);
+  }
+  // 状态栏
+  const badge = $("stateBadge");
+  badge.textContent = state;
+  badge.className = "state-badge" + (state === HALT ? " halt" : "");
+  $("stepCount").textContent = steps;
+  $("headPos").textContent = head;
+  let marks = 0;
+  tape.forEach(v => { if (v !== machine.blank) marks++; });
+  $("marks").textContent = marks;
+  // 高亮规则
+  [...rulesBody.children].forEach(tr => tr.classList.toggle("active", tr.dataset.key === lastKey));
+  // 按钮可用性
+  $("stepBtn").disabled = halted;
+  $("runBtn").disabled = halted;
+}
+
+/* ---------------------------- 规则表 ---------------------------- */
+function buildRulesTable() {
+  rulesBody.innerHTML = "";
+  for (const key in machine.rules) {
+    const [st, sym] = key.split(",");
+    const r = machine.rules[key];
+    const move = r.move === "R" ? "→ 右" : r.move === "L" ? "← 左" : "· 停";
+    const tr = document.createElement("tr");
+    tr.dataset.key = key;
+    tr.innerHTML =
+      `<td class="mono"><span class="pill">${st}</span></td>` +
+      `<td class="mono">${disp(sym)}</td><td>→</td>` +
+      `<td class="mono">${disp(r.write)}</td>` +
+      `<td class="mono">${move}</td>` +
+      `<td class="mono">${r.next === HALT ? "🛑 HALT" : r.next}</td>`;
+    rulesBody.appendChild(tr);
+  }
+}
+
+/* ---------------------------- 日志 ---------------------------- */
+function log(html) {
+  const div = document.createElement("div");
+  div.className = "line";
+  div.innerHTML = html;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+/* ---------------------------- 事件绑定 ---------------------------- */
+function init() {
+  const sel = $("machineSel");
+  for (const key in MACHINES) {
+    const opt = document.createElement("option");
+    opt.value = key; opt.textContent = MACHINES[key].name;
+    sel.appendChild(opt);
+  }
+  sel.onchange = () => loadMachine(sel.value);
+  $("loadBtn").onclick = () => loadMachine(sel.value, $("tapeInput").value);
+  $("resetBtn").onclick = () => loadMachine(sel.value, $("tapeInput").value);
+  $("stepBtn").onclick = () => { stopAuto(); step(); };
+  $("runBtn").onclick = toggleAuto;
+  const updSpeed = () => $("speedLabel").textContent = (940 - parseInt($("speed").value)) + " 毫秒/步";
+  $("speed").oninput = updSpeed;
+  updSpeed();
+  loadMachine("increment");
+}
+init();
+</script>
+</body>
+</html>
